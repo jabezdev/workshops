@@ -1,0 +1,16 @@
+{
+  "pyodide": "314.0.8",
+  "qiskit": "2.6.3",
+  "startup": [
+    "numpy",
+    "scipy",
+    "typing-extensions",
+    "qiskit",
+    "workshop"
+  ],
+  "lazy": [
+    "matplotlib",
+    "pillow",
+    "pylatexenc"
+  ]
+}
