@@ -9,6 +9,12 @@ import type { Chip } from "../../lab/CircuitLab";
 import { load, save } from "../../lab/storage";
 import { Ket } from "../../ui/math";
 
+/**
+ * Whether level pages offer "Show the answer" after the hint. Off during the workshop;
+ * flip to true (and push) to release the answers after the session.
+ */
+export const ANSWERS_RELEASED = false;
+
 export type BadgeId = "superposition" | "entanglement" | "interference" | "measurement" | "algorithm" | "tunneling";
 
 export const BADGES: Record<BadgeId, { name: string; blurb: string }> = {
@@ -19,6 +25,9 @@ export const BADGES: Record<BadgeId, { name: string; blurb: string }> = {
   algorithm: { name: "Code Breaker", blurb: "Found a hidden 4-bit code with one question instead of four." },
   tunneling: { name: "Tunneling", blurb: "Not a gate at all: the idea behind quantum annealers." },
 };
+/** Challenges get the full gate set (no measure chip: the starters already measure). */
+const ALL_GATES: Chip[] = ["h", "x", "y", "z", "s", "t", "ry", "cx", "cz", "swap"];
+
 export const CONCEPTS: BadgeId[] = ["superposition", "entanglement", "interference", "measurement", "tunneling"];
 
 export type Stage = { prompt: ReactNode; target?: Record<string, number>; amps?: (a: [number, number][]) => boolean };
@@ -252,13 +261,14 @@ qc.measure_all()
     intro: <>Make a fair four-sided die out of 2 qubits: <code>00</code>, <code>01</code>, <code>10</code> and <code>11</code> should each come up a quarter of the time.</>,
     stages: [{ prompt: <>25% each for <code>00</code>, <code>01</code>, <code>10</code>, <code>11</code>.</>, target: { "00": 0.25, "01": 0.25, "10": 0.25, "11": 0.25 } }],
     starter: `from qiskit import QuantumCircuit
+from math import pi
 
 qc = QuantumCircuit(2)
 # ✏️ Your gates here
 
 qc.measure_all()
 `,
-    chips: ["h", "x", "cx"],
+    chips: ALL_GATES,
     hint: <>Each qubit needs to be its own fair coin. No entanglement needed.</>,
     solution: "qc.h(0)\nqc.h(1)",
     outro: <>Two independent coins give four equal outcomes. With <i>n</i> qubits and an H on each, you get all 2<sup>n</sup> results equally: the starting point of most quantum algorithms.</>,
@@ -269,13 +279,14 @@ qc.measure_all()
     intro: <>Only <code>10</code> and <code>11</code>, half each. Remember which digit belongs to which qubit.</>,
     stages: [{ prompt: <>50% <code>10</code>, 50% <code>11</code>.</>, target: { "10": 0.5, "11": 0.5 } }],
     starter: `from qiskit import QuantumCircuit
+from math import pi
 
 qc = QuantumCircuit(2)
 # ✏️ Your gates here
 
 qc.measure_all()
 `,
-    chips: ["h", "x", "cx"],
+    chips: ALL_GATES,
     hint: <>The left digit is qubit 1, and it never changes: it's always 1. The right digit (qubit 0) is the coin.</>,
     solution: "qc.x(1)\nqc.h(0)",
     outro: <>One qubit fixed, one in superposition. Reading results right to left is now second nature.</>,
@@ -286,13 +297,14 @@ qc.measure_all()
     intro: <>Three qubits. Make qubits 0 and 2 twins, and leave qubit 1 at 0 the whole time.</>,
     stages: [{ prompt: <>50% <code>000</code>, 50% <code>101</code>.</>, target: { "000": 0.5, "101": 0.5 } }],
     starter: `from qiskit import QuantumCircuit
+from math import pi
 
 qc = QuantumCircuit(3)
 # ✏️ Your gates here
 
 qc.measure_all()
 `,
-    chips: ["h", "x", "cx"],
+    chips: ALL_GATES,
     hint: <>A CX doesn't have to link neighbours. The control and target can be any two qubits.</>,
     solution: "qc.h(0)\nqc.cx(0, 2)",
     outro: <>Entanglement doesn't care where qubits sit on the page. On real chips it does: distant qubits need extra SWAPs, which add noise.</>,
@@ -303,13 +315,14 @@ qc.measure_all()
     intro: <>Three qubits where qubit 0 is always the odd one out: you should only ever see <code>001</code> or <code>110</code>.</>,
     stages: [{ prompt: <>50% <code>001</code>, 50% <code>110</code>.</>, target: { "001": 0.5, "110": 0.5 } }],
     starter: `from qiskit import QuantumCircuit
+from math import pi
 
 qc = QuantumCircuit(3)
 # ✏️ Your gates here
 
 qc.measure_all()
 `,
-    chips: ["h", "x", "cx"],
+    chips: ALL_GATES,
     hint: <>Start from a 3-qubit team (<code>000</code>/<code>111</code>), then flip just one qubit at the end.</>,
     solution: "qc.h(0)\nqc.cx(0, 1)\nqc.cx(0, 2)\nqc.x(0)",
     outro: <>Flipping one member of an entangled team flips that bit in every outcome, and the correlation survives.</>,
@@ -320,13 +333,14 @@ qc.measure_all()
     intro: <>Only results with an <b>even number of 1s</b>: <code>000</code>, <code>011</code>, <code>101</code>, <code>110</code>, a quarter each. Qubit 2 acts as a check bit.</>,
     stages: [{ prompt: <>25% each for <code>000</code>, <code>011</code>, <code>101</code>, <code>110</code>.</>, target: { "000": 0.25, "011": 0.25, "101": 0.25, "110": 0.25 } }],
     starter: `from qiskit import QuantumCircuit
+from math import pi
 
 qc = QuantumCircuit(3)
 # ✏️ Your gates here
 
 qc.measure_all()
 `,
-    chips: ["h", "x", "cx"],
+    chips: ALL_GATES,
     hint: <>Make qubits 0 and 1 free coins. Then qubit 2 should be 1 exactly when one of them is 1: two CX gates, both targeting qubit 2.</>,
     solution: "qc.h(0)\nqc.h(1)\nqc.cx(0, 2)\nqc.cx(1, 2)",
     outro: <>Qubit 2 now holds the XOR of the other two. Parity checks like this are the basic building block of quantum error correction.</>,
@@ -334,17 +348,17 @@ qc.measure_all()
   {
     id: "loaded", n: "6", title: "Loaded coin", challenge: true,
     summary: "A 75/25 coin. H won't do it.",
-    intro: <>H gives a fair coin. This one is loaded: <code>0</code> three times out of four. The <b>RY</b> gate tilts the qubit by any angle you choose, so you'll type this one in code.</>,
+    intro: <>H gives a fair coin. This one is loaded: <code>0</code> three times out of four. The <b>RY</b> gate tilts the qubit by any angle you choose: place it, then change its angle in the code.</>,
     stages: [{ prompt: <>75% <code>0</code>, 25% <code>1</code>.</>, target: { 0: 0.75, 1: 0.25 } }],
     starter: `from qiskit import QuantumCircuit
 from math import pi
 
 qc = QuantumCircuit(1)
-# ✏️ qc.ry(angle, 0): try angles like pi/2, pi/4...
+# ✏️ Tap RY, then change its angle: try pi/2, pi/4...
 
 qc.measure_all()
 `,
-    chips: ["h", "x"],
+    chips: ALL_GATES,
     hint: <><code>qc.ry(pi/2, 0)</code> is a fair coin, like H. A smaller angle leans toward 0. The chance of 1 is sin²(angle/2), and you want it to be 1/4.</>,
     solution: "qc.ry(pi/3, 0)",
     outro: <>sin²(π/6) = 1/4. Rotation gates set any probability you like, and that's how quantum machine-learning circuits are tuned.</>,
@@ -362,7 +376,7 @@ qc = QuantumCircuit(2)
 
 qc.measure_all()
 `,
-    chips: ["h", "x", "cx"],
+    chips: ALL_GATES,
     hint: <>Load qubit 0 the way you did in <i>Loaded coin</i>, then link qubit 1 to it with a CX.</>,
     solution: "qc.ry(pi/3, 0)\nqc.cx(0, 1)",
     outro: <>Entanglement copies the <i>correlation</i>, whatever the odds. Each qubit alone is now a loaded coin, and they still always match.</>,

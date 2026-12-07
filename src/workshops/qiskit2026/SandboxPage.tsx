@@ -3,7 +3,7 @@ import { KernelStatus } from "../../ui/KernelStatus";
 import { Icon } from "../../ui/Icon";
 import { TopBar } from "../../ui/TopBar";
 
-export const SANDBOX_CHIPS: Chip[] = ["h", "x", "y", "z", "s", "t", "cx", "cz", "swap", "measure"];
+export const SANDBOX_CHIPS: Chip[] = ["h", "x", "y", "z", "s", "t", "ry", "cx", "cz", "swap", "measure"];
 export const SANDBOX_STARTER = `from qiskit import QuantumCircuit
 
 # Your playground. Change the number of qubits,

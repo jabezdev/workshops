@@ -21,11 +21,14 @@ import type { CircuitResults, RunResult } from "../kernel/protocol";
 import { load, save } from "./storage";
 import { Icon } from "../ui/Icon";
 
-export type Chip = "h" | "x" | "y" | "z" | "s" | "t" | "cx" | "cz" | "swap" | "measure";
-const CHIP_LABEL: Record<Chip, string> = { h: "H", x: "X", y: "Y", z: "Z", s: "S", t: "T", cx: "CX", cz: "CZ", swap: "SWAP", measure: "M" };
+export type Chip = "h" | "x" | "y" | "z" | "s" | "t" | "ry" | "cx" | "cz" | "swap" | "measure";
+const CHIP_LABEL: Record<Chip, string> = { h: "H", x: "X", y: "Y", z: "Z", s: "S", t: "T", ry: "RY", cx: "CX", cz: "CZ", swap: "SWAP", measure: "M" };
 const TWO: Chip[] = ["cx", "cz", "swap"];
 /** Shortest time a run is shown as running, so it reads as work being done. */
 const MIN_RUN_MS = 1800;
+/** While dragging, holding the pointer this close to the circuit's left or right edge scrolls it. */
+const EDGE = 56;
+const EDGE_SPEED = 16;
 const KEYS = ["Tab", "(", ")", "[", "]", ",", ".", ":", "=", "_", "#", '"'];
 
 export type LabSpec = {
@@ -74,6 +77,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
   const [out, setOut] = useState<RunOutcome | null>(null);
   const [runs, setRuns] = useState(0);
   const editor = useRef<CodeEditorHandle>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const selRef = useRef<number | null>(null);
   const delRef = useRef<(id: number) => void>(() => {});
   // Desktop: Delete/Backspace removes the selected gate, Escape cancels.
@@ -155,6 +159,8 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
       return { kind: "measure", q, c: q };
     }
     if (TWO.includes(chip)) return { kind: "g2", name: chip as "cx", a: q, b: q2! };
+    // Placed at a quarter turn; the angle is then changed in the code.
+    if (chip === "ry") return { kind: "g1p", name: "ry", theta: Math.PI / 2, thetaSrc: "pi/2", q };
     return { kind: "g1", name: chip as "h", q };
   };
 
@@ -199,13 +205,32 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
     e.preventDefault();
     const x0 = e.clientX, y0 = e.clientY;
     let state = { ...d, x: x0, y: y0, over: null as string | null, active: false };
+    let raf = 0;
     const slotAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest("[data-slot]") as HTMLElement | null)?.dataset.slot ?? null;
+    // Auto-scroll: keeps going every frame while the pointer stays near an edge, faster the closer it is.
+    const edgeScroll = () => {
+      raf = 0;
+      const el = scroller.current;
+      if (!el || !state.active) return;
+      const r = el.getBoundingClientRect();
+      if (state.y < r.top - 32 || state.y > r.bottom + 32) return;
+      const depth = state.x < r.left + EDGE ? state.x - (r.left + EDGE) : state.x > r.right - EDGE ? state.x - (r.right - EDGE) : 0;
+      if (!depth) return;
+      const before = el.scrollLeft;
+      el.scrollLeft += Math.sign(depth) * Math.max(2, Math.round(EDGE_SPEED * Math.min(1, Math.abs(depth) / EDGE)));
+      if (el.scrollLeft === before) return; // already at that end
+      state = { ...state, over: slotAt(state.x, state.y) };
+      setDrag(state);
+      raf = requestAnimationFrame(edgeScroll);
+    };
     const move = (ev: PointerEvent) => {
       const active = state.active || Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6;
       state = { ...state, x: ev.clientX, y: ev.clientY, active, over: active ? slotAt(ev.clientX, ev.clientY) : null };
       setDrag(state);
+      if (active && !raf) raf = requestAnimationFrame(edgeScroll);
     };
     const up = (ev: PointerEvent) => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
@@ -222,7 +247,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
       if (d.kind === "chip") placeAt(d.chip, col, q);
       else finishMove(d, col, q);
     };
-    const cancel = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setDrag(null); };
+    const cancel = () => { cancelAnimationFrame(raf); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setDrag(null); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
@@ -302,7 +327,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
     <div className={`lab${hasBloch ? " has-bloch" : ""}`}>
       {/* Circuit */}
       <section className="lab-circuit" aria-label="Circuit">
-        <div className="lab-scroll" onClick={(e) => {
+        <div className="lab-scroll" ref={scroller} onClick={(e) => {
           const t = e.target as Element;
           if (!t.closest("[data-op], [data-del]")) setSelected(null);
           if (!t.closest("[data-slot]")) setPlacing(null);
@@ -318,7 +343,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
         <p className={`lab-status${note ? " warn" : placing ? " on" : ""}`} aria-live="polite"><span key={status} className="status-t">{status}</span></p>
         <div className="chips" role="toolbar" aria-label="Gates: tap, then tap a wire, or drag onto a wire">
           {chips.map((c) => (
-            <button key={c} className={`chip${placing?.chip === c ? " on" : ""}${TWO.includes(c) ? " two" : ""}${c === "measure" ? " meas" : ""}`}
+            <button key={c} className={`chip${placing?.chip === c ? " on" : ""}${TWO.includes(c) || c === "ry" ? " two" : ""}${c === "measure" ? " meas" : ""}`}
               onPointerDown={(e) => begin(e, { kind: "chip", chip: c })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setPlacing({ chip: c }); }}
               aria-pressed={placing?.chip === c} title={c === "measure" ? "Measure" : `${CHIP_LABEL[c]} gate`}>
               {c === "measure" ? <MeterIcon /> : CHIP_LABEL[c]}

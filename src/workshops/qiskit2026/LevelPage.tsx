@@ -8,7 +8,7 @@ import { Icon } from "../../ui/Icon";
 import { Confetti } from "../../lab/Confetti";
 import { KernelStatus } from "../../ui/KernelStatus";
 import { TopBar } from "../../ui/TopBar";
-import { BADGES, BONUS, CHALLENGES, CORE, LEVELS, mysteries, secretBits, type Level } from "./levels";
+import { ANSWERS_RELEASED, BADGES, BONUS, CHALLENGES, CORE, LEVELS, mysteries, secretBits, type Level } from "./levels";
 
 const W = "/w/qiskit2026";
 
@@ -94,10 +94,10 @@ export function LevelPage({ level }: { level: Level }) {
             </div>
             <div className="task-actions">
               {hint === 0 && <button className="link" onClick={() => setHint(1)}><Icon name="lightbulb" size={17} />Need a hint?</button>}
-              {hint === 1 && <button className="link" onClick={() => setHint(2)}><Icon name="eye" size={17} />Show the answer</button>}
+              {hint === 1 && ANSWERS_RELEASED && <button className="link" onClick={() => setHint(2)}><Icon name="eye" size={17} />Show the answer</button>}
             </div>
             {hint >= 1 && <p className="hint"><Icon name="lightbulb" size={16} /><span>{level.hint}</span></p>}
-            {hint >= 2 && <pre className="solution">{level.solution}</pre>}
+            {hint >= 2 && ANSWERS_RELEASED && <pre className="solution">{level.solution}</pre>}
           </section>
         </aside>
 
