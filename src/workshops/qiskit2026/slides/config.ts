@@ -5,8 +5,8 @@ export const EVENT = {
   date: "",
 };
 
-/** What the QR codes point to (straight to the lab). Hosted on GitHub Pages for now. */
-export const JOIN_URL = "https://jabezdev.github.io/workshops/w/qiskit2026";
-export const JOIN_SHORT = "jabezdev.github.io/workshops";
+/** What the QR codes point to (straight to the lab). */
+export const JOIN_URL = "https://learn.jabez.dev/w/qiskit2026";
+export const JOIN_SHORT = "learn.jabez.dev/w/qiskit2026";
 /** For people who can't scan: type this, then tap the first link. */
 export const SITE_SHORT = "jabez.dev";

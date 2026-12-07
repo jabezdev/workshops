@@ -73,8 +73,28 @@ const addEntry = async (name, path, { version, depends, imports, type = "package
 for (const [name, p] of Object.entries(PYPI)) {
   await addEntry(name, await pypiWheel(name, p.pin), { version: p.pin, depends: p.depends, imports: p.imports });
 }
-const qWheel = (await readdir(join(wasmDir, "dist"))).find((f) => /^qiskit-.*\.whl$/.test(f));
-if (!qWheel) throw new Error("no Qiskit wheel in python/qiskit-wasm/dist; run ./build.sh there");
+// The Qiskit wheel takes a Rust + Emscripten toolchain to build (./build.sh), so it is published once
+// per version as a GitHub release asset (tag qiskit-wasm-<version>) and downloaded when missing.
+// That is how CI and fresh clones get it.
+const qiskitWheel = async () => {
+  const dir = join(wasmDir, "dist");
+  await mkdir(dir, { recursive: true });
+  const local = (await readdir(dir)).find((f) => f.startsWith(`qiskit-${env.QISKIT_VERSION}-`) && f.endsWith(".whl"));
+  if (local) return local;
+  const repo = process.env.GITHUB_REPOSITORY ?? "jabezdev/workshops";
+  const tag = `qiskit-wasm-${env.QISKIT_VERSION}`;
+  const auth = process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {};
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${tag}`, { headers: auth });
+  if (!res.ok) throw new Error(`no Qiskit wheel in python/qiskit-wasm/dist and no release ${tag} on ${repo} (${res.status}); run ./build.sh there`);
+  const asset = (await res.json()).assets.find((a) => a.name.endsWith(".whl"));
+  if (!asset) throw new Error(`release ${tag} has no .whl asset`);
+  console.log(`  fetch ${asset.name} (release ${tag})`);
+  const dl = await fetch(asset.browser_download_url);
+  if (!dl.ok) throw new Error(`${dl.status} downloading ${asset.name}`);
+  await writeFile(join(dir, asset.name), Buffer.from(await dl.arrayBuffer()));
+  return asset.name;
+};
+const qWheel = await qiskitWheel();
 await addEntry("qiskit", join(wasmDir, "dist", qWheel), {
   version: env.QISKIT_VERSION, depends: ["numpy", "scipy", "rustworkx", "dill", "stevedore", "typing-extensions"], imports: ["qiskit"],
 });

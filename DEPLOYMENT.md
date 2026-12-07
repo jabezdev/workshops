@@ -1,95 +1,77 @@
 # Deployment
 
-**Right now (temporary):** GitHub Pages at <https://jabezdev.github.io/workshops/w/qiskit2026>.
-**The real plan:** Cloudflare, on `learn.jabez.dev` (the lab) and `jabez.dev` (the card page).
-Move back to Cloudflare before anything in "What GitHub Pages can't do" is needed.
+Live on Cloudflare: the lab at <https://learn.jabez.dev/w/qiskit2026>, the card page at <https://jabez.dev>.
+**Push to `main` and it deploys** (GitHub Actions, `.github/workflows/deploy.yml`, about 2 minutes).
 
 ---
 
-## Today: GitHub Pages (temporary)
+## How a change goes live
+
+| Event | What runs |
+|---|---|
+| Push to `main` | `npm test` → `npm run build` → `wrangler deploy` (lab). If `sites/jabez.dev/` changed in the push, that Worker is deployed too. |
+| Pull request | `npm test` + `npm run build` only, nothing is deployed. |
+| Actions tab → *deploy* → *Run workflow* | Redeploys both, whatever changed. |
+
+Each deploy is a Worker version tagged with the commit SHA. **Rollback:** Cloudflare dashboard →
+Workers & Pages → `learn` → Deployments → pick an earlier version → Deploy (or
+`npx wrangler rollback`). Then fix forward with a normal push.
+
+### Where the Qiskit wheel comes from
+
+The wheel takes the Rust + Emscripten toolchain to build (`python/qiskit-wasm/build.sh`), which CI
+doesn't do. It's published once per Qiskit version as a GitHub **release asset**, tag
+`qiskit-wasm-<QISKIT_VERSION>`. `scripts/fetch-runtime.mjs` uses the local
+`python/qiskit-wasm/dist/qiskit-<version>-*.whl` if there is one, otherwise downloads it from that release.
+Everything else in `public/py/` comes from npm (`pyodide`), jsDelivr and PyPI, pinned, and CI caches it.
+
+When you bump Qiskit or rebuild the wheel:
 
 ```sh
-npm run deploy:gh
+cd python/qiskit-wasm && ./build.sh && npm test            # build + full test suite
+V=$(grep ^QISKIT_VERSION versions.env | cut -d= -f2)
+gh release create "qiskit-wasm-$V" dist/qiskit-$V-*.whl --title "Qiskit $V (wasm)" --notes "Built by python/qiskit-wasm/build.sh"
+# rebuilt the same version? replace the asset instead:
+# gh release upload "qiskit-wasm-$V" dist/qiskit-$V-*.whl --clobber
 ```
 
-That builds with `BASE_PATH=/workshops/` and force-pushes `dist/` to the `gh-pages` branch
-(`scripts/deploy-gh-pages.mjs`). It also writes a `404.html` copy of `index.html` so deep links
-work, and a `.nojekyll`. Pages serves the `gh-pages` branch root.
-
-What points at GitHub Pages and must change when moving to Cloudflare:
-
-| File | Value now | Change to |
-|---|---|---|
-| `src/workshops/qiskit2026/slides/config.ts` | `JOIN_URL` / `JOIN_SHORT` = `jabezdev.github.io/workshops/...` | `https://learn.jabez.dev/w/qiskit2026` / `learn.jabez.dev/w/qiskit2026` |
-| `sites/jabez.dev/public/index.html` | card links to `https://jabezdev.github.io/workshops/w/qiskit2026` | `https://learn.jabez.dev/w/qiskit2026` |
-
-The QR codes on the slides are generated from `JOIN_URL`, so they follow that one change.
-
-### What GitHub Pages can't do
-
-- **No custom headers.** `public/_headers` (COOP/COEP) is ignored, so the page is not
-  cross-origin isolated: no `SharedArrayBuffer`, so **a running cell can't be interrupted**
-  (`kernel.ts` falls back gracefully; everything else works). Caching of the 47 MB Python
-  runtime is GitHub's default (10 min) instead of `immutable`, so repeat visits re-validate.
-- **No server code.** Nothing from the live-session plan (Durable Objects, D1, login) can run.
-- **Path prefix.** The app lives under `/workshops/`; routing handles it via `import.meta.env.BASE_URL`
-  (`src/router.tsx`), so no code changes are needed when moving to a domain root.
-- **Unknown paths return HTTP 404** (the `404.html` fallback still renders the app).
-- `jabez.dev` is **not** hosted here. The "Can't scan? Go to jabez.dev" hint on the slides only
-  works once `sites/jabez.dev` is deployed (below).
+Publish the release **before** pushing the `versions.env` change, or that CI run fails at the build step.
 
 ---
 
-## The plan: Cloudflare (see PLAN.md §0a and §3)
+## One-time setup (done once, kept here for reference)
 
-### 1. The lab: `learn.jabez.dev`
+1. **Domain:** `jabez.dev` is a zone on the Cloudflare account (nameservers `*.ns.cloudflare.com`).
+2. **API token:** Cloudflare dashboard → My Profile → API Tokens → Create Token → template
+   **Edit Cloudflare Workers**. Account resources: your account. Zone resources: `jabez.dev`.
+   Add one more permission: **Zone → DNS → Edit** (custom domains create DNS records).
+3. **GitHub secrets** (repo Settings → Secrets and variables → Actions):
+   - `CLOUDFLARE_API_TOKEN`: the token above
+   - `CLOUDFLARE_ACCOUNT_ID`: dashboard → Workers & Pages → Account ID (right sidebar)
+4. **Wheel release:** `qiskit-wasm-2.6.3` (command above).
+5. First push to `main` creates both Workers and their custom domains (`learn.jabez.dev`, `jabez.dev`).
 
-One **Worker with Static Assets** (not Pages: Durable Objects can't live in a Pages project, and
-the live-session phase needs them). Config is already in `wrangler.jsonc`:
+Deploying by hand still works: `npx wrangler login` once, then `npm run deploy` (lab) or
+`cd sites/jabez.dev && npx wrangler deploy` (card).
 
-- `assets.directory: ./dist`, `not_found_handling: single-page-application`
-- route `learn.jabez.dev` as a custom domain
+## Checks after the first deploy
 
-```sh
-npx wrangler login        # once
-npm run deploy            # = npm run build (BASE_PATH unset → "/") && wrangler deploy
-```
-
-`public/_headers` then applies:
-- `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp`
-  (cross-origin isolation → cell interrupt via `SharedArrayBuffer`)
-- `/py/*` and `/assets/*` cached `immutable` for a year (the runtime filenames are versioned)
-
-Checks after deploying:
 - `https://learn.jabez.dev/w/qiskit2026` loads, the status pill reaches "Qiskit ready".
-- DevTools console: `crossOriginIsolated === true`.
-- A deep link (`/w/qiskit2026/lab/coin`) loads directly.
-- Workers static assets have a **25 MiB per-file limit**. Largest file today: scipy wheel, 14 MB.
-  If the Qiskit or SciPy wheel ever passes 25 MiB, move `public/py/` to R2 (PLAN.md §3).
+- DevTools console: `crossOriginIsolated === true` (from `public/_headers`: COOP/COEP, so a
+  running cell can be interrupted). `/py/*` and `/assets/*` respond with `Cache-Control: … immutable`.
+- A deep link (`/w/qiskit2026/lab/coin`) loads directly (`not_found_handling: single-page-application`).
+- `https://jabez.dev` shows the card and it links to the lab.
 
-### 2. The card page: `jabez.dev`
+## Limits to keep in mind
 
-A separate tiny static Worker in `sites/jabez.dev/` (one HTML file, no build):
+- Workers static assets: **25 MiB per file**, 20,000 files. Largest file today: the SciPy wheel,
+  14 MB. If a wheel ever passes 25 MiB, move `public/py/` to R2 (PLAN.md §3).
+- The lab is a **Worker with Static Assets**, not a Pages project, because the live-session phase
+  (PLAN.md §8–10: Room Durable Object, D1, login) needs Durable Objects on the same Worker.
 
-```sh
-cd sites/jabez.dev
-npx wrangler deploy       # route jabez.dev as a custom domain (wrangler.jsonc)
-```
+## Old GitHub Pages copy
 
-The domain must be on the same Cloudflare account. Update the card's link (table above) first.
-
-### 3. Later phases (not built yet)
-
-From PLAN.md: live sessions and presenter sync (Room Durable Object, §8), login and cloud save
-(§9), presenter dashboard (§10), D1 for users/sessions/attempts. They all ride on the same
-Worker, which is why the lab is a Worker and not a Pages project.
-
----
-
-## Switching back from GitHub Pages: checklist
-
-1. Change `JOIN_URL` / `JOIN_SHORT` and the `jabez.dev` card link (table above).
-2. `npm run deploy` (lab) and `cd sites/jabez.dev && npx wrangler deploy` (card page).
-3. Run the checks under "The lab".
-4. Optional: turn off GitHub Pages (repo Settings → Pages) and delete the `gh-pages` branch,
-   so there's only one live copy.
+`npm run deploy:gh` (builds with `BASE_PATH=/workshops/`, force-pushes `dist/` to `gh-pages`) still
+works but no longer gets updates, and can't send headers (no cross-origin isolation). Once
+Cloudflare is confirmed working, turn Pages off (repo Settings → Pages) and delete the `gh-pages`
+branch so there's only one live copy.

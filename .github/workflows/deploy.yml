@@ -1,0 +1,74 @@
+# Push to main → test, build, deploy to Cloudflare (learn.jabez.dev, and jabez.dev when its folder changed).
+# Pull requests → test and build only.
+# Needs repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (see DEPLOYMENT.md).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # Pyodide packages from jsDelivr + pinned PyPI wheels; only refetched when the pins change.
+      - uses: actions/cache@v4
+        with:
+          path: .toolchain/pyodide-cache
+          key: pyodide-${{ hashFiles('python/qiskit-wasm/versions.env', 'scripts/fetch-runtime.mjs') }}
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build # also downloads the Qiskit wheel from the qiskit-wasm-<version> release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Deploy learn.jabez.dev
+        if: github.event_name != 'pull_request'
+        run: npx wrangler deploy --message "${{ github.sha }}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  card:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Changed?
+        id: changed
+        run: |
+          # Everything this push brought in (a failed diff, e.g. a brand-new branch, counts as changed).
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || ! git diff --quiet "${{ github.event.before }}" HEAD -- sites/jabez.dev; then
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy jabez.dev
+        if: steps.changed.outputs.yes
+        run: npm ci && cd sites/jabez.dev && npx wrangler deploy --message "${{ github.sha }}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
