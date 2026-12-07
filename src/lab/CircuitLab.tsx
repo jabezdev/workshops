@@ -19,6 +19,7 @@ import { Bars } from "./Bars";
 import { kernel, useKernel } from "../kernel/kernel";
 import type { CircuitResults, RunResult } from "../kernel/protocol";
 import { load, save } from "./storage";
+import { Icon } from "../ui/Icon";
 
 export type Chip = "h" | "x" | "y" | "z" | "s" | "t" | "cx" | "cz" | "swap" | "measure";
 const CHIP_LABEL: Record<Chip, string> = { h: "H", x: "X", y: "Y", z: "Z", s: "S", t: "T", cx: "CX", cz: "CZ", swap: "SWAP", measure: "M" };
@@ -38,6 +39,11 @@ export type LabSpec = {
   /** Extra condition on the amplitudes ([re, im] per basis state), e.g. a relative minus sign. */
   amps?: (amps: [number, number][]) => boolean;
   shots?: number;
+  /**
+   * No live preview: the results card shows only the target until the code is run with Qiskit
+   * (no instant histogram, no "matches the target" hint, no Bloch sphere). Used by the challenges.
+   */
+  blind?: boolean;
   /** Always open on the starter code (ignore saved edits). Used on the slides. */
   fresh?: boolean;
   /** The finished program. Adds a "Show solution" button (used on the slides). */
@@ -100,7 +106,8 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
   // One qubit: show it on the Bloch sphere, following each gate's path when we can.
   const turns = useMemo(() => (circuit && circuit.nq === 1 && parsed.issues.length === 0 ? circuitTurns(circuit) : null), [circuit, parsed.issues]);
   const blochVec = circuit?.nq === 1 && sim && !turns ? blochOf(sim) : null;
-  const hasBloch = circuit?.nq === 1 && !!(turns || blochVec);
+  const blind = !!spec.blind && !!spec.target;
+  const hasBloch = !blind && circuit?.nq === 1 && !!(turns || blochVec);
 
   // A short "updating" pulse whenever the preview changes, so the change is visible.
   const previewKey = preview ? JSON.stringify(preview.dist) : "";
@@ -112,7 +119,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
     const t = setTimeout(() => setUpdating(false), 450);
     return () => clearTimeout(t);
   }, [previewKey]);
-  const matched = !!(spec.target && preview && sim && distance(preview.dist, spec.target) < 0.01
+  const matched = !!(!blind && spec.target && preview && sim && distance(preview.dist, spec.target) < 0.01
     && (!spec.amps || spec.amps(Array.from(sim.re, (r, i) => [r, sim.im[i]] as [number, number]))));
 
   // Which ops light up: the code line under the cursor, or the selected gate.
@@ -276,7 +283,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
   };
 
   const slots = drag?.active || placing ? (placing?.control ? { pick: { gap: placing.control.gap, exclude: placing.control.q } } : {}) : null;
-  const nbits = preview?.register === "" || !preview ? circuit?.nq ?? 1 : Object.keys(preview.dist)[0]?.length ?? circuit?.nq ?? 1;
+  const nbits = blind ? Object.keys(spec.target!)[0].length : preview?.register === "" || !preview ? circuit?.nq ?? 1 : Object.keys(preview.dist)[0]?.length ?? circuit?.nq ?? 1;
   const placingText = placing
     ? placing.control
       ? `Now tap the ${placing.chip === "swap" ? "other qubit" : "target qubit"} (control: q${placing.control.q}).`
@@ -323,7 +330,7 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
       {/* Bloch sphere (one-qubit circuits only) */}
       {hasBloch && (
         <section className="lab-bloch" aria-label="Bloch sphere">
-          <div className="res-head"><h4>Bloch sphere</h4><span className="match">Drag to turn</span></div>
+          <div className="res-head"><h4><Icon name="globe" size={16} />Bloch sphere</h4><span className="match">Drag to turn</span></div>
           <Bloch turns={turns} vector={blochVec} size={240} probs={false} />
         </section>
       )}
@@ -331,7 +338,8 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
       {/* Code */}
       <section className={`lab-code${showCode ? "" : " closed"}`} aria-label="Code">
         <button className="lab-code-toggle" onClick={() => setShowCode((s) => !s)} aria-expanded={showCode}>
-          <span>Code</span><span className="muted">{showCode ? "Hide" : "Show"}</span>
+          <span className="lct-l"><Icon name="code" size={16} />Code</span>
+          <span className="lct-r">{showCode ? "Hide" : "Show"}<Icon name="chevron-down" size={16} className={showCode ? "flip" : ""} /></span>
         </button>
         {showCode && (
           <>
@@ -341,8 +349,8 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
             {editorFocus && (
               <div className="keybar" onPointerDown={(e) => e.preventDefault()}>
                 {KEYS.map((key) => <button key={key} onClick={() => editor.current?.insert(key === "Tab" ? "    " : key)}>{key}</button>)}
-                <button onClick={() => editor.current?.undo()} aria-label="Undo">↶</button>
-                <button onClick={() => editor.current?.redo()} aria-label="Redo">↷</button>
+                <button onClick={() => editor.current?.undo()} aria-label="Undo"><Icon name="undo" size={18} /></button>
+                <button onClick={() => editor.current?.redo()} aria-label="Redo"><Icon name="redo" size={18} /></button>
               </div>
             )}
             {parsed.issues.length > 0 && (
@@ -360,21 +368,30 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
       {/* Results */}
       <section className={`lab-results${running ? " busy" : ""}${updating && !running ? " updating" : ""}`} aria-label="Results" aria-busy={!!running}>
         <div className="res-head">
-          <h4>{running ? "Qiskit" : out?.results?.ok ? `Qiskit, ${spec.shots ?? 1000} shots` : "Preview"}{(running || updating) && <span className="spin" aria-hidden />}</h4>
+          <h4>
+            <Icon name={out?.results?.ok || running ? "chart" : blind ? "target" : "eye"} size={16} />
+            {running ? "Qiskit" : out?.results?.ok ? `Qiskit, ${spec.shots ?? 1000} shots` : blind ? "Target" : "Live preview"}
+            {(running || (updating && !blind)) && <span className="spin" aria-hidden />}
+          </h4>
           {spec.target && (
             <span key={out?.passed ? "agree" : matched ? "match" : "target"} className={`match${(out?.passed ?? matched) ? " yes" : ""}`}>
-              {out?.passed ? "✓ Qiskit agrees" : matched ? "✓ Matches the target" : "Target: dashed bars"}
+              {out?.passed ? <><Icon name="check" size={15} />Qiskit agrees</> : matched ? <><Icon name="check" size={15} />Matches the target</> : blind && !out ? "Run to check" : "Target: dashed bars"}
             </span>
           )}
         </div>
         {out?.results?.ok ? (
           <Bars key={`run-${runs}`} grow measured={!!out.results.counts} counts={out.results.counts ?? undefined} dist={out.results.counts ? undefined : out.results.dist} target={spec.target} nbits={nbits} title="Qiskit results" />
+        ) : blind ? (
+          <>
+            <Bars target={spec.target} nbits={nbits} title="Target" blind />
+            <p className="lab-blind"><Icon name="eye-off" size={16} /><span>No live preview here. Run it with Qiskit to see what your circuit gives.</span></p>
+          </>
         ) : preview ? (
           <Bars dist={preview.dist} target={spec.target} nbits={nbits} title="Preview" />
         ) : (
           <p className="lab-fine">Fix the code above to see a preview.</p>
         )}
-        {!out && !running && preview && (preview.register === "" || sim?.approx) && (
+        {!out && !running && !blind && preview && (preview.register === "" || sim?.approx) && (
           <p className="lab-fine">{preview.register === "" ? "No measurement yet: this shows what you'd get if you measured every qubit." : ""}{sim?.approx ? " (Approximate: this circuit uses gates after measuring.)" : ""}</p>
         )}
 
@@ -390,19 +407,20 @@ export function CircuitLab({ spec, onRun, onSolution, showSolution, codeOpen = t
         {[...(out?.run.figures ?? []), ...(out?.run.value?.type === "png" ? [out.run.value.data] : [])].map((f, i) => (
           <img key={i} className="fig" src={`data:image/png;base64,${f}`} alt="Plot from your code" />
         ))}
-        {out?.passed === false && <p className="lab-fine warn">Not quite: Qiskit's result doesn't match the target yet.</p>}
+        {out?.passed === false && <p className="lab-fine warn">Not quite: Qiskit's result doesn't match the dashed target yet.</p>}
 
         {running && <RunOverlay status={running} shots={spec.shots ?? 1000} />}
 
         <div className="run-row">
           <button className="btn primary" onClick={run} disabled={!!running || k.status === "failed"}>
-            {running ? <><span className="spin light" aria-hidden />Running…</> : (k.status === "ready" ? "▶ Run with Qiskit" : k.status === "loading" ? "▶ Run (loading…)" : "Python failed to load")}
+            {running ? <><span className="spin light" aria-hidden />Running…</> : k.status === "failed" ? "Python failed to load"
+              : <><Icon name="play" size={16} />{k.status === "ready" ? "Run with Qiskit" : "Run (loading…)"}</>}
           </button>
-          <button className="btn ghost" onClick={reset}>Start over</button>
+          <button className="btn ghost" onClick={reset} aria-label="Start over" title="Start over"><Icon name="rotate-ccw" size={16} /><span className="hide-xs">Start over</span></button>
         </div>
         {spec.solution && showSolution === undefined && (
           <div className="sol-row">
-            <button className={`btn${solShown ? " on" : ""}`} onClick={(e) => { toggleSolution(); e.currentTarget.blur(); }} aria-pressed={solShown}>{solShown ? "↺ Back to the start" : "Show solution"}</button>
+            <button className={`btn${solShown ? " on" : ""}`} onClick={(e) => { toggleSolution(); e.currentTarget.blur(); }} aria-pressed={solShown}>{solShown ? <><Icon name="rotate-ccw" size={16} />Back to the start</> : <><Icon name="eye" size={16} />Show solution</>}</button>
           </div>
         )}
       </section>

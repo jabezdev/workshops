@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link } from "../../router";
 import { progress, useProgress } from "../../lab/progress";
 import { Badge } from "../../ui/Badge";
+import { TopBar } from "../../ui/TopBar";
 import { BADGES, CONCEPTS } from "./levels";
 
 /**
@@ -15,11 +16,7 @@ export function NextPage() {
 
   return (
     <main className="page prose">
-      <nav className="topbar">
-        <Link to="/w/qiskit2026" className="back" aria-label="Back">←</Link>
-        <span className="tb-title">Wrap-up</span>
-        <span />
-      </nav>
+      <TopBar title="Wrap-up" />
 
       <section className="win pop">
         <Badge id="tunneling" earned size={88} />
@@ -30,7 +27,7 @@ export function NextPage() {
       </section>
 
       <div className="badge-card" aria-label="Your badges">
-        <p className="eyebrow">Quantum Programming: Intro to Qiskit</p>
+        <h2 className="badge-card-h">Your badges</h2>
         <div className="badge-card-row">
           {CONCEPTS.map((b) => <Badge key={b} id={b} earned={!!p.badges[b]} size={46} label={BADGES[b].name} />)}
           <span className="sep" />

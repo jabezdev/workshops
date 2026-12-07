@@ -18,8 +18,18 @@ const cases = {
   team: ["qc = QuantumCircuit(5)\nqc.h(0)\nfor i in range(4):\n    qc.cx(i, i + 1)\nqc.measure_all()"],
   bell: ["qc = QuantumCircuit(2)\nqc.h(0)\nqc.cx(0, 1)\nqc.x(1)\nqc.measure_all()", "qc = QuantumCircuit(2)\nqc.h(0)\nqc.z(0)\nqc.cx(0, 1)\nqc.measure_all()"],
   mystery: [],
+  // Challenges: no live preview, so only a Qiskit run can pass them.
+  die: ["qc = QuantumCircuit(2)\nqc.h(0)\nqc.h(1)\nqc.measure_all()"],
+  heads: ["qc = QuantumCircuit(2)\nqc.x(1)\nqc.h(0)\nqc.measure_all()"],
+  skip: ["qc = QuantumCircuit(3)\nqc.h(0)\nqc.cx(0, 2)\nqc.measure_all()"],
+  opposites: ["qc = QuantumCircuit(3)\nqc.h(0)\nqc.cx(0, 1)\nqc.cx(0, 2)\nqc.x(0)\nqc.measure_all()"],
+  parity: ["qc = QuantumCircuit(3)\nqc.h(0)\nqc.h(1)\nqc.cx(0, 2)\nqc.cx(1, 2)\nqc.measure_all()"],
+  loaded: ["from math import pi\nqc = QuantumCircuit(1)\nqc.ry(pi/3, 0)\nqc.measure_all()"],
+  "loaded-twins": ["from math import pi\nqc = QuantumCircuit(2)\nqc.ry(pi/3, 0)\nqc.cx(0, 1)\nqc.measure_all()"],
 };
+const BLIND = new Set(["die", "heads", "skip", "opposites", "parity", "loaded", "loaded-twins"]);
 
+let fails = 0;
 await page.goto(`${base}/w/qiskit2026`);
 await page.waitForSelector(".kpill.ready", { timeout: 120000 });
 const setCode = async (code) => {
@@ -34,11 +44,19 @@ const run = async () => {
   await page.waitForFunction(() => !document.querySelector(".run-row .btn.primary")?.hasAttribute("disabled"), null, { timeout: 60000 });
 };
 
-let fails = 0;
 for (const [id, codes] of Object.entries(cases)) {
   await page.goto(`${base}/w/qiskit2026/lab/${id}`);
   await page.waitForSelector(".cv");
-  for (const code of codes) { await setCode(code); await run(); }
+  for (const code of codes) {
+    await setCode(code);
+    if (BLIND.has(id)) {
+      // Before running, a challenge must not reveal the result: no filled bars, no "matches" hint.
+      const leaks = await page.evaluate(() => [...document.querySelectorAll(".lab-results .bar-fill")].filter((e) => parseFloat(e.style.height) > 0).length
+        + (document.querySelector(".lab-results .match.yes") ? 1 : 0) + (document.querySelector(".lab-bloch") ? 1 : 0));
+      if (leaks) { console.log(`  ${id}: preview leaked before running`); fails++; }
+    }
+    await run();
+  }
   if (id === "crack") {
     const secret = await page.evaluate(() => Number(localStorage.getItem("qiskit2026:secret")).toString(2).padStart(4, "0"));
     const shown = await page.locator(".bar:not(.zero) .bar-k").allInnerTexts();

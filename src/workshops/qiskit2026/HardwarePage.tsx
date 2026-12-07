@@ -1,14 +1,11 @@
-import { Link } from "../../router";
+import { Icon } from "../../ui/Icon";
+import { TopBar } from "../../ui/TopBar";
 import { downloadHardwareNotebook, HARDWARE_CODE } from "./notebook";
 
 export function HardwarePage() {
   return (
     <main className="page prose">
-      <nav className="topbar">
-        <Link to="/w/qiskit2026" className="back" aria-label="Back">←</Link>
-        <span className="tb-title">Real hardware</span>
-        <span />
-      </nav>
+      <TopBar title="Real hardware" />
       <h1>Run it on a real quantum computer</h1>
       <p className="lede">Today everything ran on a simulator in your browser. Real quantum computers are in the cloud, and some have a free tier. Only the last few lines change.</p>
 
@@ -17,7 +14,7 @@ export function HardwarePage() {
         <li><b>Copy your API key</b> and instance from the dashboard.</li>
         <li><b>Open the notebook</b> in Google Colab or Jupyter, paste your key, and run.</li>
       </ol>
-      <button className="btn primary" onClick={downloadHardwareNotebook}>Download the notebook (.ipynb)</button>
+      <button className="btn primary" onClick={downloadHardwareNotebook}><Icon name="download" size={18} />Download the notebook (.ipynb)</button>
       <p className="muted small">In Colab: File → Upload notebook.</p>
 
       <h2>The code</h2>

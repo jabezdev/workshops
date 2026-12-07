@@ -74,7 +74,7 @@ export function downloadLabNotebook() {
     if (l.boxes) continue; // black boxes only exist in the browser lab
     const code = load<string>(`code:${l.id}`) ?? l.starter;
     cells.push(
-      { kind: "md", text: `## ${l.bonus ? "Bonus: " : ""}${l.title}` },
+      { kind: "md", text: `## ${l.bonus ? "Bonus: " : l.challenge ? "Challenge: " : ""}${l.title}` },
       { kind: "code", text: `${code.trimEnd()}\n\nfrom qiskit.primitives import StatevectorSampler\nfrom qiskit.visualization import plot_histogram\ncounts = StatevectorSampler().run([qc], shots=1000).result()[0].data.meas.get_counts()\nplot_histogram(counts)` },
     );
   }
