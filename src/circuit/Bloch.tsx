@@ -137,10 +137,12 @@ export function Bloch({ turns, vector, size = 220, probs = true, className = "" 
     const per = arcs.length - from > 3 ? 380 : 650;
     let i = from, t0 = performance.now();
     const tick = (now: number) => {
-      const t = (now - t0) / per;
-      if (t >= 1) { i++; t0 = now; }
+      let t = (now - t0) / per;
+      // Move on to the next gate, starting it from where it begins (not from the old t,
+      // which would draw the next gate already finished for a frame).
+      while (t >= 1) { i++; t0 += per; t -= 1; }
       if (i >= arcs.length) { setProg({ done: arcs.length, t: 0 }); return; }
-      setProg({ done: i, t: Math.min(t, 1) });
+      setProg({ done: i, t });
       raf.current = requestAnimationFrame(tick);
     };
     setProg({ done: from, t: 0 });
