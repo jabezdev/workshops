@@ -1,0 +1,41 @@
+diff -ru a/crates/circuit/Cargo.toml qiskit-2.6.3/crates/circuit/Cargo.toml
+--- a/crates/circuit/Cargo.toml	2026-12-03 22:24:14.424420600 +0800
++++ b/crates/circuit/Cargo.toml	2026-12-06 13:17:55.942015618 +0800
+@@ -32,7 +32,6 @@
+ nom.workspace = true
+ nom-unicode.workspace = true
+ nom-language.workspace = true
+-crossterm = "0.29.0"
+ unicode-width = "0.2"
+ ahash = "0.8.12"
+ unicode-segmentation = "1.13"
+@@ -67,3 +66,7 @@
+ [features]
+ passmanager = ["dep:qiskit-passmanager"]
+ cache_pygates = []
++
++# Pyodide: crossterm (terminal size) does not build for wasm32-emscripten.
++[target.'cfg(not(target_os = "emscripten"))'.dependencies]
++crossterm = "0.29.0"
+diff -ru a/crates/circuit/src/circuit_drawer.rs qiskit-2.6.3/crates/circuit/src/circuit_drawer.rs
+--- a/crates/circuit/src/circuit_drawer.rs	2026-12-03 22:24:14.425763800 +0800
++++ b/crates/circuit/src/circuit_drawer.rs	2026-12-06 13:17:55.943059675 +0800
+@@ -16,6 +16,7 @@
+ use crate::packed_instruction::PackedInstruction;
+ use crate::{Clbit, Qubit};
+ use approx;
++#[cfg(not(target_os = "emscripten"))]
+ use crossterm::terminal;
+ use hashbrown::HashSet;
+ use itertools::{Itertools, MinMaxResult};
+@@ -66,7 +67,10 @@
+     let fold = match fold {
+         Some(f) => f,
+         None => {
++            #[cfg(not(target_os = "emscripten"))]
+             let (term_width, _) = terminal::size().unwrap_or((80, 24));
++            #[cfg(target_os = "emscripten")]
++            let term_width: u16 = 80;
+             term_width as usize
+         }
+     };

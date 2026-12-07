@@ -1,0 +1,15 @@
+{
+  "name": "qiskit-wasm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "./build.sh",
+    "test": "node run-tests.mjs",
+    "test:cpython": "./cpython-baseline.sh",
+    "test:browser": "node browser/run.mjs --screenshot browser/phone.png"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2",
+    "pyodide": "314.0.8"
+  }
+}

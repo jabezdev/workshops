@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qiskit in the browser</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 16px; background: #fff; color: #111; }
+  pre { white-space: pre; overflow-x: auto; background: #f4f4f4; padding: 8px; }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1>Qiskit in the browser</h1>
+<pre id="log">starting…</pre>
+<div id="out"></div>
+<script type="module">
+// Boots Pyodide in a Web Worker (as the real app will), installs the runtime, runs a Bell
+// circuit end to end, and reports timings to window.__result for the Playwright driver.
+const log = (s) => { document.getElementById("log").textContent += "\n" + s; };
+const worker = new Worker(URL.createObjectURL(new Blob([`
+  const t0 = performance.now();
+  const mark = (label) => postMessage({ type: "mark", label, ms: Math.round(performance.now() - t0) });
+  (async () => {
+    try {
+      const { loadPyodide } = await import(location.origin + "/pyodide/pyodide.mjs");
+      const py = await loadPyodide({ indexURL: location.origin + "/pyodide/" });
+      mark("pyodide booted");
+      const rt = await (await fetch(location.origin + "/runtime.json")).json();
+      await py.loadPackage(rt.pyodide, { messageCallback: () => {} });
+      mark("core packages (numpy, scipy)");
+      // Every wheel comes from our own origin, never PyPI: deterministic and cacheable.
+      const wheel = location.origin + "/dist/" + (await (await fetch(location.origin + "/dist/wheel.txt")).text()).trim();
+      const index = await (await fetch(location.origin + "/wheels/index.json")).json();
+      const url = (pin) => location.origin + "/wheels/" + index[pin];
+      const micropip = py.pyimport("micropip");
+      await micropip.install(py.toPy(rt.pypi.map(url)));
+      await micropip.install.callKwargs(wheel, { deps: false });
+      mark("qiskit installed");
+      await py.runPythonAsync("import qiskit");
+      mark("qiskit imported");
+      const counts = await py.runPythonAsync(\`
+from qiskit import QuantumCircuit
+from qiskit.primitives import StatevectorSampler
+qc = QuantumCircuit(2); qc.h(0); qc.cx(0, 1); qc.measure_all()
+str(StatevectorSampler(seed=1).run([qc], shots=1000).result()[0].data.meas.get_counts())
+\`);
+      mark("first circuit sampled");
+      const text = await py.runPythonAsync("str(qc.draw('text'))");
+      await py.loadPackage([...rt.pyodide_lazy], { messageCallback: () => {} });
+      await micropip.install(py.toPy(rt.pypi_lazy.map(url)));
+      mark("plotting packages loaded");
+      const png = await py.runPythonAsync(\`
+import io, base64, matplotlib
+matplotlib.use("Agg")
+from qiskit.visualization import plot_histogram
+buf = io.BytesIO()
+qc.draw("mpl").savefig(buf, format="png")
+b1 = base64.b64encode(buf.getvalue()).decode()
+buf = io.BytesIO()
+plot_histogram(StatevectorSampler(seed=1).run([qc], shots=1000).result()[0].data.meas.get_counts()).savefig(buf, format="png")
+b1 + "|" + base64.b64encode(buf.getvalue()).decode()
+\`);
+      mark("circuit + histogram drawn");
+      postMessage({ type: "done", counts, text, png, version: py.runPython("qiskit.__version__") });
+    } catch (e) { postMessage({ type: "error", error: String(e && e.stack || e) }); }
+  })();
+`], { type: "text/javascript" })), { type: "module" });
+
+const marks = [];
+window.__result = new Promise((resolve) => {
+  worker.onmessage = ({ data }) => {
+    if (data.type === "mark") { marks.push(data); log(`${(data.ms / 1000).toFixed(2)}s  ${data.label}`); return; }
+    if (data.type === "error") { log("ERROR " + data.error); resolve({ ok: false, error: data.error, marks }); return; }
+    log(`qiskit ${data.version}: ${data.counts}\n${data.text}`);
+    for (const b of data.png.split("|")) { const i = new Image(); i.src = "data:image/png;base64," + b; document.getElementById("out").append(i); }
+    resolve({ ok: true, version: data.version, counts: data.counts, marks, isolated: crossOriginIsolated });
+  };
+});
+</script>
+</body>
+</html>

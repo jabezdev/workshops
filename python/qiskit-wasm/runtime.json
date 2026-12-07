@@ -1,0 +1,39 @@
+{
+  "$comment": "What a kernel loads to run Qiskit. `pyodide` = packages from the Pyodide distribution; `pypi` = pure-Python or emscripten wheels installed with micropip (pinned); `qiskit` = our own wheel from ./dist. `lazy` packages load on first use (plots) to keep phone startup light. `on_demand` = only for specific functions (seaborn \u2192 plot_state_qsphere; pulls pandas), installed when first needed.",
+  "pyodide": [
+    "numpy",
+    "scipy",
+    "typing-extensions",
+    "micropip"
+  ],
+  "pyodide_lazy": [
+    "matplotlib",
+    "pillow",
+    "sympy"
+  ],
+  "pypi": [
+    "rustworkx==0.18.1",
+    "dill==0.4.1",
+    "stevedore==5.10.0"
+  ],
+  "pypi_lazy": [
+    "pylatexenc==2.11"
+  ],
+  "test_only": {
+    "pyodide": [
+      "pytest",
+      "pandas"
+    ],
+    "pypi": [
+      "seaborn"
+    ]
+  },
+  "on_demand": {
+    "pyodide": [
+      "pandas"
+    ],
+    "pypi": [
+      "seaborn"
+    ]
+  }
+}

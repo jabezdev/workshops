@@ -1,0 +1,10 @@
+.toolchain/
+node_modules/
+dist/
+.wrangler/
+*.whl
+python/qiskit-wasm/browser/phone.png
+__pycache__/
+python/qiskit-wasm/build.log
+public/py/
+*.tsbuildinfo

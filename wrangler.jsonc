@@ -1,0 +1,10 @@
+{
+  // Static site only: the CDN serves dist/ (SPA + self-hosted Python runtime). No Worker code yet.
+  "name": "learn",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "learn.jabez.dev", "custom_domain": true }]
+}

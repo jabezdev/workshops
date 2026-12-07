@@ -1,0 +1,2 @@
+# Upstream tests that crash the Pyodide runtime (auto-maintained by upstream-pyodide.mjs)
+test/python/circuit/test_parameter_expression.py::TestParameterExpression::test_deep_parameter_expression

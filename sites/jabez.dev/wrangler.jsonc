@@ -1,0 +1,7 @@
+{
+  // jabez.dev: one static page linking to the current session. Deploy from this folder: npx wrangler deploy
+  "name": "jabez-dev",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "jabez.dev", "custom_domain": true }]
+}
